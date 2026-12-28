@@ -1,0 +1,6 @@
+table_name,source_rows,silver_rows,quarantine_rows,unaccounted_rows,reconciled
+customers,50500,50000,500,0,True
+products,1000,995,5,0,True
+stores,25,25,0,0,True
+orders,400000,396208,3792,0,True
+sales_details,1005000,986995,18005,0,True

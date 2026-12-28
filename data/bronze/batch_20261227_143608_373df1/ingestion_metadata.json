@@ -1,0 +1,24 @@
+{
+    "batch_id": "batch_20261227_143608_373df1",
+    "stage": "BRONZE",
+    "status": "SUCCESS",
+    "ingested_at_utc": "2026-12-27T09:06:08.207222+00:00",
+    "source_directory": "data/source",
+    "batch_directory": "data\\bronze\\batch_20261227_143608_373df1",
+    "seed": 42,
+    "row_counts": {
+        "customers": 50500,
+        "products": 1000,
+        "stores": 25,
+        "orders": 400000,
+        "sales_details": 1005000
+    },
+    "files_copied": [
+        "customers.csv",
+        "products.csv",
+        "stores.csv",
+        "orders.csv",
+        "sales_details.csv",
+        "_manifest.json"
+    ]
+}

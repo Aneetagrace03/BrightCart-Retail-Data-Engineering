@@ -1,0 +1,35 @@
+{
+    "seed": 42,
+    "row_counts": {
+        "customers": 50500,
+        "products": 1000,
+        "stores": 25,
+        "orders": 400000,
+        "sales_details": 1005000
+    },
+    "clean_sales_lines_before_duplicates": 1000000,
+    "data_quality_issues": {
+        "duplicate_customers": 500,
+        "messy_city_names": 1000,
+        "missing_customer_id": 2000,
+        "bad_or_inconsistent_dates": 1200,
+        "invalid_store_references": 1200,
+        "negative_or_zero_quantity": 2000,
+        "missing_or_wrong_prices": 5,
+        "duplicate_transactions": 5000
+    },
+    "additional_issue_details": {
+        "missing_product_prices": 2,
+        "wrong_product_prices": 3,
+        "inconsistent_date_formats": 600,
+        "impossible_dates": 600
+    },
+    "sales_duplicate_key": [
+        "order_id",
+        "product_id",
+        "quantity",
+        "unit_price",
+        "discount_pct"
+    ],
+    "notes": "Synthetic fictional retail data. No real company or customer data is used. The manifest intentionally excludes a changing generation timestamp to preserve reproducibility."
+}

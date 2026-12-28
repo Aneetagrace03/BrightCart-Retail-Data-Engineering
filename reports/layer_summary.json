@@ -1,0 +1,24 @@
+{
+    "source_row_counts": {
+        "customers": 50500,
+        "products": 1000,
+        "stores": 25,
+        "orders": 400000,
+        "sales_details": 1005000
+    },
+    "silver_row_counts": {
+        "customers": 50000,
+        "products": 995,
+        "stores": 25,
+        "orders": 396208,
+        "sales_details": 986995
+    },
+    "quarantine_row_counts": {
+        "customers": 500,
+        "products": 5,
+        "stores": 0,
+        "orders": 3792,
+        "sales_details": 18005
+    },
+    "all_reconciled": true
+}
