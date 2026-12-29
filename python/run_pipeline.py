@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import subprocess
 import sys
+import traceback
 
 from db import get_connection
 from audit_logger import log_pipeline_run
@@ -15,8 +16,15 @@ from audit_logger import log_pipeline_run
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_DIR = ROOT / "python"
+LOG_DIR = ROOT / "logs"
 
 PIPELINE_NAME = "BrightCart Retail Pipeline"
+
+# Current verified execution mode.
+# Incremental loading will be enabled only after implementation
+# and testing in silver_to_gold.py.
+
+LOAD_TYPE = "FULL"
 
 STAGES = [
     ("GENERATE", "generate_data.py"),
@@ -32,7 +40,15 @@ STAGES = [
 # HELPER FUNCTIONS
 # ============================================================
 
+def write_log(log_file, message):
+    """Write a message to the pipeline log file."""
+
+    with open(log_file, "a", encoding="utf-8") as file:
+        file.write(message + "\n")
+
+
 def read_json(path):
+    """Read a JSON file."""
 
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
@@ -42,6 +58,7 @@ def read_json(path):
 
 
 def get_staging_count():
+    """Return the total records in staging tables."""
 
     conn = get_connection()
 
@@ -71,6 +88,7 @@ def get_staging_count():
 
 
 def get_gold_count():
+    """Return the number of Gold fact records."""
 
     conn = get_connection()
 
@@ -79,6 +97,7 @@ def get_gold_count():
             cur.execute(
                 "SELECT COUNT(*) FROM gold.fact_sales"
             )
+
             return cur.fetchone()[0]
 
     finally:
@@ -86,19 +105,26 @@ def get_gold_count():
 
 
 def get_latest_bronze_batch():
+    """Find the latest Bronze batch."""
 
     bronze_dir = ROOT / "data" / "bronze"
 
     if not bronze_dir.exists():
-        raise FileNotFoundError("Bronze directory not found.")
+        raise FileNotFoundError(
+            "Bronze directory not found."
+        )
 
     batches = [
-        folder for folder in bronze_dir.iterdir()
-        if folder.is_dir() and folder.name.startswith("batch_")
+        folder
+        for folder in bronze_dir.iterdir()
+        if folder.is_dir()
+        and folder.name.startswith("batch_")
     ]
 
     if not batches:
-        raise FileNotFoundError("No Bronze batch found.")
+        raise FileNotFoundError(
+            "No Bronze batch found."
+        )
 
     return max(
         batches,
@@ -128,7 +154,10 @@ def get_stage_counts(stage):
             ROOT / "data" / "source" / "_manifest.json"
         )
 
-        source_total = sum(manifest["row_counts"].values())
+        source_total = sum(
+            manifest["row_counts"].values()
+        )
+
         target_total = get_staging_count()
 
         return source_total, target_total
@@ -137,7 +166,9 @@ def get_stage_counts(stage):
 
         batch = get_latest_bronze_batch()
 
-        manifest = read_json(batch / "_manifest.json")
+        manifest = read_json(
+            batch / "_manifest.json"
+        )
 
         total = sum(manifest["row_counts"].values())
 
@@ -165,7 +196,10 @@ def get_stage_counts(stage):
             ROOT / "reports" / "layer_summary.json"
         )
 
-        source_total = summary["silver_row_counts"]["sales_details"]
+        source_total = summary[
+            "silver_row_counts"
+        ]["sales_details"]
+
         target_total = get_gold_count()
 
         return source_total, target_total
@@ -183,7 +217,7 @@ def get_stage_counts(stage):
 # EXECUTE AND AUDIT ONE STAGE
 # ============================================================
 
-def execute_stage(stage_name, script_name):
+def execute_stage(stage_name, script_name, log_file):
 
     script_path = PYTHON_DIR / script_name
 
@@ -194,22 +228,37 @@ def execute_stage(stage_name, script_name):
 
     start_time = datetime.now()
 
-    print("\n" + "=" * 65)
-    print(f"STARTING STAGE: {stage_name}")
-    print("=" * 65)
+    message = (
+        "\n" + "=" * 65 +
+        f"\nSTARTING STAGE: {stage_name}" +
+        "\n" + "=" * 65
+    )
+
+    print(message)
+    write_log(log_file, message)
 
     try:
 
-        subprocess.run(
-            [sys.executable, str(script_path)],
-            cwd=str(ROOT),
-            check=True
-        )
+        # Execute the stage and save its output in the run log.
+        with open(log_file, "a", encoding="utf-8") as log:
 
-        source_rows, target_rows = get_stage_counts(stage_name)
+            subprocess.run(
+                [sys.executable, str(script_path)],
+                cwd=str(ROOT),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                text=True,
+                check=True
+            )
+
+        # Collect actual source and target counts.
+        source_rows, target_rows = get_stage_counts(
+            stage_name
+        )
 
         end_time = datetime.now()
 
+        # Record successful stage execution.
         log_pipeline_run(
             pipeline_name=PIPELINE_NAME,
             layer_name=stage_name,
@@ -221,14 +270,27 @@ def execute_stage(stage_name, script_name):
             error_message=None
         )
 
-        print(f"\n{stage_name}: SUCCESS")
-        print(f"Source rows: {source_rows:,}")
-        print(f"Target rows: {target_rows:,}")
+        result = (
+            f"\n{stage_name}: SUCCESS\n"
+            f"Source rows: {source_rows:,}\n"
+            f"Target rows: {target_rows:,}\n"
+        )
+
+        print(result)
+        write_log(log_file, result)
 
     except Exception as error:
 
         end_time = datetime.now()
 
+        error_details = traceback.format_exc()
+
+        write_log(
+            log_file,
+            f"\nSTAGE FAILED: {stage_name}\n{error_details}"
+        )
+
+        # Record the failed stage in PostgreSQL.
         try:
 
             log_pipeline_run(
@@ -246,6 +308,11 @@ def execute_stage(stage_name, script_name):
 
             print("Audit logging failed:", audit_error)
 
+            write_log(
+                log_file,
+                f"Audit logging failed: {audit_error}"
+            )
+
         print(f"\nSTAGE FAILED: {stage_name}")
         print("Error:", error)
 
@@ -258,35 +325,69 @@ def execute_stage(stage_name, script_name):
 
 def run_pipeline():
 
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+
     pipeline_start = datetime.now()
 
-    print("\n" + "*" * 65)
-    print("BRIGHTCART RETAIL DATA ENGINEERING PIPELINE")
-    print("*" * 65)
+    # Create a separate log file for every pipeline run.
+    timestamp = pipeline_start.strftime(
+        "%Y%m%d_%H%M%S_%f"
+    )
+
+    log_file = LOG_DIR / (
+        f"brightcart_pipeline_{timestamp}.log"
+    )
+
+    header = (
+        "\n" + "*" * 65 +
+        "\nBRIGHTCART RETAIL DATA ENGINEERING PIPELINE" +
+        f"\nLoad type: {LOAD_TYPE}" +
+        f"\nStart time: {pipeline_start}" +
+        "\n" + "*" * 65 + "\n"
+    )
+
+    print(header)
+    write_log(log_file, header)
 
     try:
 
         for stage_name, script_name in STAGES:
 
-            execute_stage(stage_name, script_name)
+            execute_stage(
+                stage_name,
+                script_name,
+                log_file
+            )
 
         pipeline_end = datetime.now()
 
-        print("\n" + "*" * 65)
-        print("BRIGHTCART PIPELINE COMPLETED SUCCESSFULLY")
-        print("*" * 65)
+        duration = pipeline_end - pipeline_start
 
-        print("Start:", pipeline_start)
-        print("End:", pipeline_end)
-        print("Duration:", pipeline_end - pipeline_start)
+        success_message = (
+            "\n" + "*" * 65 +
+            "\nBRIGHTCART PIPELINE COMPLETED SUCCESSFULLY" +
+            f"\nStart: {pipeline_start}" +
+            f"\nEnd: {pipeline_end}" +
+            f"\nDuration: {duration}" +
+            f"\nLog file: {log_file}" +
+            "\n" + "*" * 65
+        )
+
+        print(success_message)
+        write_log(log_file, success_message)
 
     except Exception as error:
 
-        print("\n" + "!" * 65)
-        print("PIPELINE FAILED")
-        print("!" * 65)
+        failure_message = (
+            "\n" + "!" * 65 +
+            "\nBRIGHTCART PIPELINE FAILED" +
+            f"\nReason: {error}" +
+            f"\nLog file: {log_file}" +
+            "\n" + "!" * 65
+        )
 
-        print("Reason:", error)
+        print(failure_message)
+        write_log(log_file, failure_message)
 
         sys.exit(1)
 

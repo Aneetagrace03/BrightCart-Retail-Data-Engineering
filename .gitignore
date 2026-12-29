@@ -1,3 +1,4 @@
+
 venv/
 .venv/
 __pycache__/
@@ -5,19 +6,22 @@ __pycache__/
 .env
 .vscode/
 .DS_Store
-# Generated large datasets are reproducible; keep source manifest and scripts instead.
+
+# Generated CSV datasets
 data/source/*.csv
 data/bronze/*.csv
 data/silver/*.csv
 data/quarantine/*.csv
 data/gold/*.csv
-!data/**/.gitkeep
-# Ignore CSV files inside nested Bronze batches
 data/bronze/**/*.csv
 
-# Ignore old backup folders
+# Preserve folder placeholders
+!data/**/.gitkeep
+
+# Old backup folders
 data/silver_previous_*/
 data/quarantine_previous_*/
-
-# Ignore temporary and backup datasets
 data/**/*_previous_*/
+
+# Pipeline logs
+logs/

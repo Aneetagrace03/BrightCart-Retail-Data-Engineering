@@ -112,3 +112,45 @@ UNION ALL
 
 SELECT 'sales_details', COUNT(*)
 FROM staging.sales_details;
+
+
+-- ============================================================
+-- AUDIT SCHEMA AND PIPELINE RUNS
+-- ============================================================
+
+CREATE SCHEMA IF NOT EXISTS audit;
+
+CREATE TABLE IF NOT EXISTS audit.pipeline_runs (
+
+    run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    pipeline_name VARCHAR(150) NOT NULL,
+
+    layer_name VARCHAR(50) NOT NULL,
+
+    start_time TIMESTAMP NOT NULL,
+
+    end_time TIMESTAMP,
+
+    source_rows BIGINT DEFAULT 0,
+
+    target_rows BIGINT DEFAULT 0,
+
+    status VARCHAR(20) NOT NULL,
+
+    load_type VARCHAR(20) DEFAULT 'FULL',
+
+    error_message TEXT,
+
+    CONSTRAINT chk_pipeline_status
+        CHECK (status IN ('SUCCESS', 'FAILED', 'RUNNING')),
+
+    CONSTRAINT chk_load_type
+        CHECK (load_type IN ('FULL', 'INCREMENTAL'))
+);
+
+-- Verify audit table
+
+SELECT *
+FROM information_schema.tables
+WHERE table_schema = 'audit';
